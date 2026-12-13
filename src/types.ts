@@ -21,7 +21,7 @@ export type HookPhase = "pre" | "post" | "session-event" | "session-start"
 /** Unified event shape that every adapter normalizes inbound payloads to */
 export interface NormalizedEvent {
   /** harness that produced this event */
-  harness: HarnessName
+  harness: HarnessName | "embedded"
   /** which hook phase fired */
   phase: HookPhase
   /** tool / command name (e.g. "bash", "read", "edit") */

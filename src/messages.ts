@@ -1,6 +1,19 @@
 import { join } from "node:path"
 import { sanitizeForStore } from "./patterns"
-import type { Gate } from "./store"
+import type { Gate, Stores } from "./store"
+
+const SESSION_DIGEST_GATES = 5
+const digestTier = (gate: Gate): number => (gate.status === "blocking" ? 0 : 1)
+
+/** Teach blocking gates first, most recently seen first within a tier. */
+export async function sessionStartDigest(stores: Stores): Promise<string | null> {
+  const enforced = await stores.enforcedGates()
+  const ranked = enforced
+    .slice()
+    .sort((a, b) => digestTier(a) - digestTier(b) || Date.parse(b.lastSeen) - Date.parse(a.lastSeen))
+    .slice(0, SESSION_DIGEST_GATES)
+  return sessionDigest(ranked)
+}
 
 /**
  * Gate-facing message texts, byte-identical across harnesses. Snippets and
@@ -48,7 +61,7 @@ export function blockMessage(gate: Gate, storeDir: string): string {
     lines.push(`OVERRIDES: this gate has been bypassed before. If the gate is wrong, bypass OPENLY with the trailing comment "# dejavu:proceed" instead of renaming or restructuring the call — renames produce no feedback and the gate keeps firing.`)
   }
   lines.push(
-    `Review this gate (gate file: ${join(storeDir, "gates.json")}, key: ${gate.key}) — do not remove it without telling the user.`,
+    `Review this gate (${storeDir ? `gate file: ${join(storeDir, "gates.json")}, ` : ""}key: ${gate.key}) — do not remove it without telling the user.`,
     `If you found the root cause, record it: run \`dejavu lesson set ${gate.key} "<one-line fix>"\` — it is shown on every future run of this call.`,
   )
   return lines.join("\n")

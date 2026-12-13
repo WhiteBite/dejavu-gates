@@ -15,6 +15,7 @@ jobs:
       - run: bun test
       - run: bun test/smoke.ts
       - run: bun test/enforce.ts
+      - run: bun test/engine.ts
       - run: bun test/adapters.ts
       - run: bun test/cli.ts
       - run: bun test/store.ts

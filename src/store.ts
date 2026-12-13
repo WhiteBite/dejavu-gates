@@ -7,7 +7,7 @@ import { canBlock, canRemind, fuzzySimilar, FUZZY_MAX_LEN, hasGenericResidualIde
 import { coerceGateShape, failedAtMs, isAutoCorrection, repairGate } from "./validate"
 
 /** Bumped on behavior changes; stamped into init log events so stale sessions are visible. */
-export const PLUGIN_VERSION = "2.68.0"
+export const PLUGIN_VERSION = "2.69.0"
 
 /** Global store root — DEJAVU_HOME overrides it (testing, custom setups). */
 export function resolveGlobalDir(): string {
@@ -539,7 +539,7 @@ function canonicalizeIndexKeys(keys: Record<string, IndexEntry>): Record<string,
 }
 
 export class GateStore {
-  private gates: Gate[] | null = null
+  protected gates: Gate[] | null = null
   private mtimeMs = 0
   /** hot-path caches: valid until LOAD_CACHE_TTL_MS / invalidated on mutation */
   private cacheUntilMs = 0
@@ -764,6 +764,12 @@ export class GateStore {
       this.cacheUntilMs = Date.now() + LOAD_CACHE_TTL_MS
       return this.gates
     }
+    this.mtimeMs = info.mtimeMs
+    return this.restoreRecords(records)
+  }
+
+  /** Shared parse boundary for filesystem and host-managed snapshots. */
+  protected restoreRecords(records: unknown[]): Gate[] {
     const gates: Gate[] = []
     const repoRoot = this.repoRoot
     for (const record of records) {
@@ -778,7 +784,6 @@ export class GateStore {
     this.gates = gates
     this.keyIndex = new Map(gates.map((g) => [g.key, g]))
     this.enforcedCache = gates.filter((g) => g.status !== "watching")
-    this.mtimeMs = info.mtimeMs
     this.revision++
     this.cacheUntilMs = Date.now() + LOAD_CACHE_TTL_MS
     return this.gates
@@ -1397,6 +1402,23 @@ export function lessonStaleness(gate: Gate, now: number): "fresh" | "proven" | "
     return "dormant"
   }
   return "fresh"
+}
+
+/** One host transaction; the embedding engine owns serialization and the outer commit. */
+export class SnapshotStore extends GateStore {
+  dirty = false
+
+  constructor(records: unknown[]) {
+    super("")
+    if (this.restoreRecords(records).length !== records.length) throw new Error("Invalid gate snapshot")
+  }
+
+  override async load(): Promise<Gate[]> { return this.gates ?? [] }
+  override async loadForMutation(): Promise<Gate[]> { return this.load() }
+  override async runLocked<T>(fn: () => Promise<T>): Promise<T> { return fn() }
+  override async save(): Promise<void> { this.dirty = true }
+  override async log(): Promise<void> {}
+  override async flushDeferred(): Promise<void> {}
 }
 
 /**
@@ -2151,6 +2173,11 @@ export class Stores {
     const movedGate = phase1.moved
     const promoted = phase1.promoted
     const iterated = phase1.iterated
+
+    // Isolated hosts have no cross-project index or escalation.
+    if (this.globalStore instanceof SnapshotStore) {
+      return { gate: movedGate, store, promoted, wentGlobal: false, iterated }
+    }
 
     // Phase 2 — index lock (no gates lock held): cross-project evidence.
     // gate.projects only ever sees its own store's directory, so alone it can

@@ -30,8 +30,8 @@ import {
 } from "./enforce"
 import { canonicalDir, findProjectRoot } from "./fs"
 import { initStores } from "./host-init"
-import { sessionDigest } from "./messages"
-import { createStores, type Gate, type Stores } from "./store"
+import { sessionStartDigest } from "./messages"
+import { createStores } from "./store"
 import type {
   HarnessAdapter,
   HarnessName,
@@ -113,22 +113,6 @@ function readHookPayload(): unknown {
 
 function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-// --- SessionStart digest ------------------------------------------------------
-
-const SESSION_DIGEST_GATES = 5
-
-const digestTier = (gate: Gate): number => (gate.status === "blocking" ? 0 : 1)
-
-/** SessionStart digest: the top enforced gates (blocking first, then reminding, lastSeen-desc in a tier) taught upfront so the first call is not lost to a reminder. null = no digest. */
-async function sessionStartDigest(stores: Stores): Promise<string | null> {
-  const enforced = await stores.enforcedGates()
-  const ranked = enforced
-    .slice()
-    .sort((a, b) => digestTier(a) - digestTier(b) || Date.parse(b.lastSeen) - Date.parse(a.lastSeen))
-    .slice(0, SESSION_DIGEST_GATES)
-  return sessionDigest(ranked)
 }
 
 /** Run the engine for one normalized event and map its outcome to the harness dialect. */
