@@ -10,9 +10,9 @@
   "meta": "10 harnesses | cross-session | TypeScript + Bun",
 
   "steps": [
-    { "label": "SESSION 1", "count": "×2", "unit": "failed calls", "note": "no gate yet" },
-    { "label": "SESSION 2", "count": "×3", "unit": "same calls", "note": "reminder fired" },
-    { "label": "GATE FIRED" }
+    { "label": "SESSION 1", "count": "×2", "unit": "failed calls", "note": "no gate yet", "call": "deploy --to dist --env stg" },
+    { "label": "SESSION 2", "count": "×3", "unit": "same calls", "note": "reminder fired", "call": "deploy --to dist --env stg" },
+    { "label": "GATE FIRED", "call": "deploy --to dist --env stg" }
   ],
 
   "artifact": [
